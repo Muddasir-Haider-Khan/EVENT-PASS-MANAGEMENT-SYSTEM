@@ -133,6 +133,7 @@ model Submission {
   participantType   ParticipantType? @relation(fields: [participantTypeId], references: [id], onDelete: SetNull)
   phone             String?
   photoUrl          String?
+  paymentScreenshotUrl String?
   responses         Json
   email             String
   status            SubmissionStatus @default(PENDING)

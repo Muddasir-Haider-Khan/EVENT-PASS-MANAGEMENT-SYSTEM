@@ -19,6 +19,8 @@ import {
   Briefcase,
   FileText,
   Users,
+  Wallet,
+  Receipt,
 } from 'lucide-react';
 
 interface Field {
@@ -77,6 +79,7 @@ export default function PublicEventPage() {
   const [phone, setPhone] = useState('');
   const [fullName, setFullName] = useState('');
   const [photoUrl, setPhotoUrl] = useState('');
+  const [paymentScreenshotUrl, setPaymentScreenshotUrl] = useState('');
   const [selectedTypeId, setSelectedTypeId] = useState('');
   const [responses, setResponses] = useState<Record<string, unknown>>({});
 
@@ -106,9 +109,11 @@ export default function PublicEventPage() {
         setParticipantTypes(data.participantTypes || []);
         setPayment(data.payment || {});
 
-        // Pre-select first participant type if MUN
+        // Pre-select first participant type; with no categories start at personal details
         if (data.participantTypes && data.participantTypes.length > 0) {
           setSelectedTypeId(data.participantTypes[0].id);
+        } else {
+          setStep(2);
         }
       } catch {
         // Handled silently
@@ -185,11 +190,11 @@ export default function PublicEventPage() {
         return;
       }
 
-      // Check group members completeness
+      // Check group members completeness: name, email, WhatsApp and face photo are mandatory
       for (let i = 0; i < groupMembers.length; i++) {
         const m = groupMembers[i];
-        if (!m.name || !m.email) {
-          setError(`Delegation Member #${i + 1} is missing Name or Email.`);
+        if (!m.name || !m.email || !m.phone || !m.photoUrl) {
+          setError(`Delegation Member #${i + 1} is missing Name, Email, WhatsApp number or Face Photo.`);
           setSubmitting(false);
           return;
         }
@@ -203,6 +208,18 @@ export default function PublicEventPage() {
 
       updatedResponses.groupName = groupName;
       updatedResponses.groupMembers = groupMembers;
+    }
+
+    if (!submitFullName || !submitEmail || !submitPhone || !submitPhotoUrl) {
+      setError('Full name, email, WhatsApp number and face photo are required.');
+      setSubmitting(false);
+      return;
+    }
+
+    if (paymentRequired && !paymentScreenshotUrl) {
+      setError('Please upload your payment screenshot before submitting.');
+      setSubmitting(false);
+      return;
     }
 
     updatedResponses.fullName = submitFullName;
@@ -229,6 +246,7 @@ export default function PublicEventPage() {
           email: submitEmail,
           phone: submitPhone,
           photoUrl: submitPhotoUrl,
+          paymentScreenshotUrl,
           participantTypeId: selectedTypeId,
           responses: updatedResponses,
         }),
@@ -257,6 +275,78 @@ export default function PublicEventPage() {
   }
 
   const isMun = event?.eventType === 'MUN';
+  const paymentRequired = !!(payment.accountNumber || payment.paymentPhone);
+
+  const paymentCard = paymentRequired ? (
+    <div className="p-5 sm:p-6 rounded-2xl bg-ink-50 border border-ink-200 text-left space-y-4 shadow-sm">
+      <div className="flex items-center gap-2 pb-2 border-b border-ink-200/80">
+        <div className="w-7 h-7 rounded-lg bg-positive-500/10 text-positive-600 flex items-center justify-center">
+          <Wallet className="w-4 h-4" />
+        </div>
+        <div>
+          <h3 className="text-[13px] font-bold text-ink-900">Payment & Fee Deposit Details</h3>
+          <p className="text-[11px] text-ink-500 font-medium">
+            Transfer the registration fee to the details below, then upload the payment screenshot at the end of the form.
+          </p>
+        </div>
+      </div>
+
+      {payment.accountNumber && (
+        <div>
+          <span className="text-[12px] font-semibold text-ink-500 block mb-1">Account / IBAN Number</span>
+          <div className="flex items-center justify-between p-3 bg-white border border-ink-200 rounded-xl shadow-xs">
+            <span className="font-mono text-xs sm:text-sm font-bold text-ink-900 select-all break-all">
+              {payment.accountNumber}
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                navigator.clipboard.writeText(payment.accountNumber || '');
+                setCopiedAcc(true);
+                setTimeout(() => setCopiedAcc(false), 2000);
+              }}
+              className="px-3 py-1.5 text-xs font-bold text-ink-700 bg-ink-50 hover:bg-ink-100 active:bg-ink-200 rounded-lg border border-ink-200 transition-all flex items-center gap-1.5 shrink-0 ml-2 cursor-pointer"
+            >
+              {copiedAcc ? <Check className="w-3.5 h-3.5 text-positive-600" /> : <Copy className="w-3.5 h-3.5" />}
+              <span>{copiedAcc ? 'Copied' : 'Copy'}</span>
+            </button>
+          </div>
+        </div>
+      )}
+
+      {payment.paymentPhone && (
+        <div>
+          <span className="text-[12px] font-semibold text-ink-500 block mb-1">Payment Verification Phone / WhatsApp</span>
+          <div className="flex items-center justify-between p-3 bg-white border border-ink-200 rounded-xl shadow-xs">
+            <span className="font-mono text-xs sm:text-sm font-bold text-ink-900 select-all">{payment.paymentPhone}</span>
+            <div className="flex items-center gap-1.5 shrink-0 ml-2">
+              <button
+                type="button"
+                onClick={() => {
+                  navigator.clipboard.writeText(payment.paymentPhone || '');
+                  setCopiedPhone(true);
+                  setTimeout(() => setCopiedPhone(false), 2000);
+                }}
+                className="px-3 py-1.5 text-xs font-bold text-ink-700 bg-ink-50 hover:bg-ink-100 active:bg-ink-200 rounded-lg border border-ink-200 transition-all flex items-center gap-1.5 cursor-pointer"
+              >
+                {copiedPhone ? <Check className="w-3.5 h-3.5 text-positive-600" /> : <Copy className="w-3.5 h-3.5" />}
+                <span>{copiedPhone ? 'Copied' : 'Copy'}</span>
+              </button>
+              <a
+                href={`https://wa.me/${payment.paymentPhone.replace(/[^0-9]/g, '')}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="px-3 py-1.5 text-xs font-bold text-positive-700 bg-positive-50 hover:bg-positive-100 active:bg-positive-200 rounded-lg border border-positive-200 transition-all flex items-center gap-1 cursor-pointer"
+              >
+                <Send className="w-3.5 h-3.5" />
+                <span>WhatsApp</span>
+              </a>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  ) : null;
 
   if (loading) {
     return (
@@ -317,82 +407,10 @@ export default function PublicEventPage() {
               </p>
             </div>
 
-            {(payment.accountNumber || payment.paymentPhone) && (
-              <div className="p-5 sm:p-6 rounded-2xl bg-ink-50 border border-ink-200 text-left space-y-4 shadow-sm">
-                <div className="flex items-center gap-2 pb-2 border-b border-ink-200/80">
-                  <div className="w-7 h-7 rounded-lg bg-positive-500/10 text-positive-600 flex items-center justify-center font-bold text-xs">
-                                      </div>
-                  <div>
-                    <h3 className="text-[13px] font-bold text-ink-900">
-                      Payment & Fee Deposit Details
-                    </h3>
-                    <p className="text-[11px] text-ink-500 font-medium">
-                      Please transfer registration fee to the details below and submit proof.
-                    </p>
-                  </div>
-                </div>
-
-                {payment.accountNumber && (
-                  <div>
-                    <span className="text-[12px] font-semibold text-ink-500 block mb-1">
-                      Account / IBAN Number
-                    </span>
-                    <div className="flex items-center justify-between p-3 bg-white border border-ink-200 rounded-xl shadow-xs">
-                      <span className="font-mono text-xs sm:text-sm font-bold text-ink-900 select-all">
-                        {payment.accountNumber}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          navigator.clipboard.writeText(payment.accountNumber || '');
-                          setCopiedAcc(true);
-                          setTimeout(() => setCopiedAcc(false), 2000);
-                        }}
-                        className="px-3 py-1.5 text-xs font-bold text-ink-700 bg-ink-50 hover:bg-ink-100 active:bg-ink-200 rounded-lg border border-ink-200 transition-all flex items-center gap-1.5 shrink-0 ml-2 cursor-pointer"
-                      >
-                        {copiedAcc ? <Check className="w-3.5 h-3.5 text-positive-600" /> : <Copy className="w-3.5 h-3.5" />}
-                        <span>{copiedAcc ? 'Copied' : 'Copy'}</span>
-                      </button>
-                    </div>
-                  </div>
-                )}
-
-                {payment.paymentPhone && (
-                  <div>
-                    <span className="text-[12px] font-semibold text-ink-500 block mb-1">
-                      Payment Verification Phone / WhatsApp
-                    </span>
-                    <div className="flex items-center justify-between p-3 bg-white border border-ink-200 rounded-xl shadow-xs">
-                      <span className="font-mono text-xs sm:text-sm font-bold text-ink-900 select-all">
-                        {payment.paymentPhone}
-                      </span>
-                      <div className="flex items-center gap-1.5 shrink-0 ml-2">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            navigator.clipboard.writeText(payment.paymentPhone || '');
-                            setCopiedPhone(true);
-                            setTimeout(() => setCopiedPhone(false), 2000);
-                          }}
-                          className="px-3 py-1.5 text-xs font-bold text-ink-700 bg-ink-50 hover:bg-ink-100 active:bg-ink-200 rounded-lg border border-ink-200 transition-all flex items-center gap-1.5 cursor-pointer"
-                        >
-                          {copiedPhone ? <Check className="w-3.5 h-3.5 text-positive-600" /> : <Copy className="w-3.5 h-3.5" />}
-                          <span>{copiedPhone ? 'Copied' : 'Copy'}</span>
-                        </button>
-                        <a
-                          href={`https://wa.me/${payment.paymentPhone.replace(/[^0-9]/g, '')}`}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="px-3 py-1.5 text-xs font-bold text-positive-700 bg-positive-50 hover:bg-positive-100 active:bg-positive-200 rounded-lg border border-positive-200 transition-all flex items-center gap-1 cursor-pointer"
-                        >
-                          <Send className="w-3.5 h-3.5" />
-                          <span>WhatsApp</span>
-                        </a>
-                      </div>
-                    </div>
-                  </div>
-                )}
-              </div>
+            {paymentRequired && (
+              <p className="text-xs text-ink-600 font-medium">
+                Your payment screenshot has been received and will be verified by the event team.
+              </p>
             )}
           </div>
         </div>
@@ -463,6 +481,9 @@ export default function PublicEventPage() {
               </p>
             )}
           </div>
+
+          {/* Payment details shown up-front so registrants can pay before filling the form */}
+          {paymentCard}
 
           {/* Clean White Registration Form Card */}
           <div className="bg-white border border-ink-200 shadow-2xl rounded-3xl p-6 sm:p-10">
@@ -684,6 +705,8 @@ export default function PublicEventPage() {
                             folder={`/epms/group-${slug}/photos`}
                             helpText="Member face photo for gate entry verification."
                             theme="light"
+                            uploadFields={{ publicSlug: slug, kind: 'photo' }}
+                            allowUrl={false}
                           />
                         </div>
                       )}
@@ -750,7 +773,7 @@ export default function PublicEventPage() {
 
                       <div>
                         <label className="block text-[13px] font-semibold text-ink-900 mb-1.5">
-                          Phone / WhatsApp Number <span className="text-negative-500">*</span>
+                          WhatsApp Number <span className="text-negative-500">*</span>
                         </label>
                         <input
                           type="tel"
@@ -769,6 +792,8 @@ export default function PublicEventPage() {
                         folder={`/epms/mun-${slug}/photos`}
                         helpText="Your photo will be displayed to gate security personnel upon QR scan."
                         theme="light"
+                        uploadFields={{ publicSlug: slug, kind: 'photo' }}
+                        allowUrl={false}
                       />
 
                       <div className="flex gap-3 pt-2">
@@ -784,7 +809,7 @@ export default function PublicEventPage() {
                         )}
                         <button
                           type="button"
-                          disabled={!email || !fullName || !phone}
+                          disabled={!email || !fullName || !phone || !photoUrl}
                           className={`${participantTypes.length > 0 ? 'w-1/2' : 'w-full'} py-4 rounded-xl bg-ink-900 hover:bg-ink-800 disabled:opacity-50 text-ink-50 font-bold text-sm shadow-xl transition-all flex items-center justify-center gap-2 cursor-pointer`}
                           onClick={() => {
                             setError('');
@@ -801,7 +826,7 @@ export default function PublicEventPage() {
               )}
 
               {/* STEP 3: Event Questionnaire & Submit */}
-              {(step === 3 || (participantTypes.length === 0 && !isMun)) && (
+              {step === 3 && (
                 <div className="space-y-5">
                   <div className="border-b border-ink-200 pb-3 mb-2">
                     <h2 className="text-sm font-black text-ink-900 flex items-center gap-2">
@@ -911,6 +936,25 @@ export default function PublicEventPage() {
                     ))
                   )}
 
+                  {paymentRequired && (
+                    <div className="space-y-2 pt-2 border-t border-ink-200">
+                      <h3 className="text-sm font-black text-ink-900 flex items-center gap-2 pt-4">
+                        <Receipt className="w-4 h-4 text-ink-900" />
+                        Payment Proof
+                      </h3>
+                      <ImageUpload
+                        label="Payment Screenshot *"
+                        value={paymentScreenshotUrl}
+                        onChange={(url) => setPaymentScreenshotUrl(url)}
+                        folder={`/epms/${slug}/payments`}
+                        helpText="Upload the screenshot of your fee transfer (bank / JazzCash / EasyPaisa receipt)."
+                        theme="light"
+                        uploadFields={{ publicSlug: slug, kind: 'payment' }}
+                        allowUrl={false}
+                      />
+                    </div>
+                  )}
+
                   {error && (
                     <div className="flex items-center gap-2 p-3.5 text-xs font-bold text-negative-600 bg-negative-50 border border-negative-200 rounded-xl">
                       <AlertCircle className="w-4 h-4 shrink-0" />
@@ -919,20 +963,18 @@ export default function PublicEventPage() {
                   )}
 
                   <div className="flex gap-3 pt-4">
-                    {participantTypes.length > 0 && (
-                      <button
-                        type="button"
-                        className="w-1/3 py-4 rounded-xl bg-ink-100 hover:bg-ink-200 text-ink-800 font-bold text-sm border border-ink-200 transition-all flex items-center justify-center gap-2 cursor-pointer"
-                        onClick={() => setStep(2)}
-                      >
-                        <ArrowLeft className="w-4 h-4" />
-                        <span>Back</span>
-                      </button>
-                    )}
+                    <button
+                      type="button"
+                      className="w-1/3 py-4 rounded-xl bg-ink-100 hover:bg-ink-200 text-ink-800 font-bold text-sm border border-ink-200 transition-all flex items-center justify-center gap-2 cursor-pointer"
+                      onClick={() => setStep(2)}
+                    >
+                      <ArrowLeft className="w-4 h-4" />
+                      <span>Back</span>
+                    </button>
                     <button
                       type="submit"
-                      disabled={submitting}
-                      className={`${participantTypes.length > 0 ? 'w-2/3' : 'w-full'} py-4 rounded-xl bg-ink-900 hover:bg-ink-800 disabled:opacity-50 text-ink-50 font-bold text-sm shadow-xl transition-all flex items-center justify-center gap-2 cursor-pointer`}
+                      disabled={submitting || (paymentRequired && !paymentScreenshotUrl)}
+                      className={`w-2/3 py-4 rounded-xl bg-ink-900 hover:bg-ink-800 disabled:opacity-50 text-ink-50 font-bold text-sm shadow-xl transition-all flex items-center justify-center gap-2 cursor-pointer`}
                     >
                       {submitting ? (
                         <>

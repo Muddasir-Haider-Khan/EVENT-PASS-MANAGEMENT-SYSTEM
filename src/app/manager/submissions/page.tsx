@@ -4,11 +4,14 @@ import { useEffect, useState, useCallback } from 'react';
 import { useToast } from '@/components/Toast';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { PageHead, Stat } from '@/components/AppShell';
-import { Check, CheckCircle2, Clock, Inbox, Trash2, XCircle } from 'lucide-react';
+import { Check, CheckCircle2, Clock, Inbox, Phone, Receipt, Trash2, UserRound, X, XCircle } from 'lucide-react';
 
 interface Submission {
   id: string;
   email: string;
+  phone?: string | null;
+  photoUrl?: string | null;
+  paymentScreenshotUrl?: string | null;
   responses: Record<string, unknown>;
   status: 'PENDING' | 'APPROVED' | 'DECLINED';
   submittedAt: string;
@@ -24,6 +27,14 @@ export default function SubmissionsPage() {
   const [deleteTarget, setDeleteTarget] = useState<Submission | null>(null);
   const [processing, setProcessing] = useState<string | null>(null);
   const [fieldLabels, setFieldLabels] = useState<Record<string, string>>({});
+  const [preview, setPreview] = useState<{ url: string; title: string } | null>(null);
+
+  useEffect(() => {
+    if (!preview) return;
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setPreview(null);
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [preview]);
 
   const loadSubmissions = useCallback(async () => {
     try {
@@ -153,12 +164,27 @@ export default function SubmissionsPage() {
               const members = Array.isArray(sub.responses.groupMembers)
                 ? (sub.responses.groupMembers as Array<Record<string, unknown>>)
                 : null;
-              const answers = Object.entries(sub.responses).filter(([key]) => key !== 'groupMembers');
+              const answers = Object.entries(sub.responses).filter(([key]) => key !== 'groupMembers' && key !== 'fullName');
+              const fullName = typeof sub.responses.fullName === 'string' ? sub.responses.fullName : '';
               return (
                 <li key={sub.id} className="p-[18px] border-b border-line last:border-0">
                   <div className="flex flex-wrap items-start gap-3">
                     <div className="min-w-0 flex-1">
-                      <p className="text-[15px] font-semibold break-all">{sub.email}</p>
+                      {fullName && <p className="text-[15px] font-semibold break-words">{fullName}</p>}
+                      <p className={`${fullName ? 'text-[13px] text-muted' : 'text-[15px] font-semibold'} break-all`}>{sub.email}</p>
+                      {sub.phone && (
+                        <p className="text-[13px] text-muted mt-0.5 inline-flex items-center gap-1.5">
+                          <Phone className="w-3.5 h-3.5" aria-hidden="true" />
+                          <a
+                            href={`https://wa.me/${sub.phone.replace(/[^0-9]/g, '')}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="underline underline-offset-2 hover:text-fg"
+                          >
+                            {sub.phone}
+                          </a>
+                        </p>
+                      )}
                       <p className="text-[12.5px] text-muted mt-0.5">
                         Submitted {new Date(sub.submittedAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}
                       </p>
@@ -173,6 +199,24 @@ export default function SubmissionsPage() {
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
+                  </div>
+
+                  <div className="mt-3 grid grid-cols-2 gap-3 max-w-[420px]">
+                    <ReviewImage
+                      url={sub.photoUrl}
+                      title="Participant photo"
+                      icon={UserRound}
+                      onOpen={() => sub.photoUrl && setPreview({ url: sub.photoUrl, title: `Participant photo · ${fullName || sub.email}` })}
+                    />
+                    <ReviewImage
+                      url={sub.paymentScreenshotUrl}
+                      title="Payment screenshot"
+                      icon={Receipt}
+                      onOpen={() =>
+                        sub.paymentScreenshotUrl &&
+                        setPreview({ url: sub.paymentScreenshotUrl, title: `Payment screenshot · ${fullName || sub.email}` })
+                      }
+                    />
                   </div>
 
                   {answers.length > 0 && (
@@ -197,12 +241,29 @@ export default function SubmissionsPage() {
                       <p className="text-[12px] text-muted mb-2">Delegation members · {members.length}</p>
                       <div className="flex flex-wrap gap-2">
                         {members.map((m, idx) => (
-                          <span key={idx} className="inline-flex flex-col rounded-[14px] border border-line bg-surface px-3 py-2">
-                            <span className="text-[13px] font-semibold">
-                              {String(m.name || 'Member')}
-                              {m.isLeader ? <span className="text-muted font-medium"> · Leader</span> : null}
+                          <span key={idx} className="inline-flex items-center gap-2.5 rounded-[14px] border border-line bg-surface px-3 py-2">
+                            {typeof m.photoUrl === 'string' && m.photoUrl ? (
+                              <button
+                                type="button"
+                                onClick={() => setPreview({ url: m.photoUrl as string, title: `Member photo · ${String(m.name || 'Member')}` })}
+                                className="w-10 h-10 rounded-[10px] overflow-hidden flex-none border border-line"
+                                aria-label={`View photo of ${String(m.name || 'member')}`}
+                              >
+                                <img src={m.photoUrl} alt="" className="w-full h-full object-cover" />
+                              </button>
+                            ) : (
+                              <span className="w-10 h-10 rounded-[10px] flex-none bg-well flex items-center justify-center text-muted">
+                                <UserRound className="w-4 h-4" />
+                              </span>
+                            )}
+                            <span className="flex flex-col">
+                              <span className="text-[13px] font-semibold">
+                                {String(m.name || 'Member')}
+                                {m.isLeader ? <span className="text-muted font-medium"> · Leader</span> : null}
+                              </span>
+                              <span className="text-[12px] text-muted">{String(m.email || '')}</span>
+                              {m.phone ? <span className="text-[12px] text-muted">{String(m.phone)}</span> : null}
                             </span>
-                            <span className="text-[12px] text-muted">{String(m.email || '')}</span>
                           </span>
                         ))}
                       </div>
@@ -225,6 +286,31 @@ export default function SubmissionsPage() {
             })}
           </ul>
         </section>
+      )}
+
+      {preview && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={preview.title}
+          className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4"
+          onClick={() => setPreview(null)}
+        >
+          <div className="relative max-w-3xl w-full" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between gap-3 mb-2 text-white">
+              <p className="text-[13px] font-semibold truncate">{preview.title}</p>
+              <div className="flex items-center gap-2">
+                <a href={preview.url} target="_blank" rel="noopener noreferrer" className="text-[12.5px] underline underline-offset-2">
+                  Open original
+                </a>
+                <button type="button" onClick={() => setPreview(null)} className="p-1.5 rounded-full hover:bg-white/15" aria-label="Close preview">
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+            <img src={preview.url} alt={preview.title} className="w-full max-h-[80vh] object-contain rounded-[14px] bg-black" />
+          </div>
+        </div>
       )}
 
       <ConfirmDialog
@@ -269,4 +355,38 @@ const STATUS_BADGE: Record<string, string> = {
 function humanizeKey(key: string) {
   const spaced = key.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[_-]+/g, ' ').trim();
   return spaced.charAt(0).toUpperCase() + spaced.slice(1);
+}
+
+/** Thumbnail tile for the photo / payment proof a reviewer needs before approving. */
+function ReviewImage({
+  url,
+  title,
+  icon: Icon,
+  onOpen,
+}: {
+  url?: string | null;
+  title: string;
+  icon: React.ComponentType<{ className?: string }>;
+  onOpen: () => void;
+}) {
+  return (
+    <div className="min-w-0">
+      <p className="text-[12px] text-muted mb-1.5">{title}</p>
+      {url ? (
+        <button
+          type="button"
+          onClick={onOpen}
+          className="block w-full aspect-[4/5] rounded-tile overflow-hidden border border-line bg-well hover:opacity-90 transition-opacity"
+          aria-label={`View ${title.toLowerCase()} full size`}
+        >
+          <img src={url} alt={title} className="w-full h-full object-cover" />
+        </button>
+      ) : (
+        <div className="w-full aspect-[4/5] rounded-tile border border-dashed border-line bg-well flex flex-col items-center justify-center gap-1.5 text-muted">
+          <Icon className="w-5 h-5" />
+          <span className="text-[12px]">Not provided</span>
+        </div>
+      )}
+    </div>
+  );
 }

@@ -2,14 +2,31 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getSessionFromRequest } from '@/lib/auth';
 import { uploadFile, validateImageFile } from '@/lib/imagekit';
 import { rateLimitAsync, getClientIp } from '@/lib/rate-limit';
+import { prisma } from '@/lib/db';
 
 export async function POST(req: NextRequest) {
   try {
-    // 1. Session verification (Super Admin or Event Manager required)
+    // 1. Session verification: Super Admin / Event Manager, or a public registrant
+    //    uploading to a published, active event (face photo, payment screenshot).
     const saSession = getSessionFromRequest(req, 'super_admin');
     const emSession = getSessionFromRequest(req, 'event_manager');
 
-    if (!saSession && !emSession) {
+    const formData = await req.formData();
+    const publicSlug = !saSession && !emSession ? (formData.get('publicSlug') as string | null) : null;
+
+    let publicEventId: string | null = null;
+    if (publicSlug) {
+      const event = await prisma.event.findUnique({
+        where: { slug: publicSlug },
+        select: { id: true, status: true },
+      });
+      if (!event || event.status !== 'ACTIVE') {
+        return NextResponse.json({ error: 'Event not found' }, { status: 404 });
+      }
+      publicEventId = event.id;
+    }
+
+    if (!saSession && !emSession && !publicEventId) {
       return NextResponse.json({ error: 'Unauthorized — active session required' }, { status: 401 });
     }
 
@@ -23,7 +40,6 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const formData = await req.formData();
     const file = formData.get('file') as File | null;
 
     if (!file) {
@@ -32,7 +48,10 @@ export async function POST(req: NextRequest) {
 
     // 3. Server-side folder derivation
     let folder = '/epms/uploads';
-    if (saSession) {
+    if (publicEventId) {
+      const kind = formData.get('kind') === 'payment' ? 'payments' : 'photos';
+      folder = `/epms/events/${publicEventId}/submissions/${kind}`;
+    } else if (saSession) {
       const requestedFolder = formData.get('folder') as string | null;
       if (requestedFolder && !requestedFolder.includes('..') && requestedFolder.startsWith('/epms/')) {
         folder = requestedFolder;

@@ -38,8 +38,26 @@ export async function POST(
       return NextResponse.json({ error: parsed.error.errors[0].message }, { status: 400 });
     }
 
-    const { responses, email, photoUrl, phone, participantTypeId } = parsed.data;
+    const { responses, email, photoUrl, phone, participantTypeId, paymentScreenshotUrl } = parsed.data;
     const normalizedEmail = email.trim().toLowerCase();
+
+    // Face photo, WhatsApp number and full name are mandatory on every category form
+    if (!photoUrl) {
+      return NextResponse.json({ error: 'Participant face photo is required' }, { status: 400 });
+    }
+    if (!phone || !phone.trim()) {
+      return NextResponse.json({ error: 'WhatsApp number is required' }, { status: 400 });
+    }
+    const fullName = (responses as Record<string, unknown>)?.fullName;
+    if (typeof fullName !== 'string' || !fullName.trim()) {
+      return NextResponse.json({ error: 'Full name is required' }, { status: 400 });
+    }
+
+    // Payment proof is mandatory whenever the event collects a fee
+    const paymentRequired = !!(event.eventManager?.accountNumber || event.eventManager?.paymentPhone);
+    if (paymentRequired && !paymentScreenshotUrl) {
+      return NextResponse.json({ error: 'Payment screenshot is required' }, { status: 400 });
+    }
 
     // Extract groupMembers if present in responses
     const groupMembers = Array.isArray((responses as Record<string, unknown>)?.groupMembers)
@@ -129,6 +147,7 @@ export async function POST(
         responses: finalResponses as object,
         email: normalizedEmail,
         photoUrl: photoUrl || null,
+        paymentScreenshotUrl: paymentScreenshotUrl || null,
         phone: phone || null,
         participantTypeId: participantTypeId || null,
         status: 'PENDING',

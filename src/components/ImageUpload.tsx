@@ -11,6 +11,10 @@ interface ImageUploadProps {
   placeholder?: string;
   helpText?: string;
   theme?: 'dark' | 'light';
+  /** Extra form fields sent with the upload (e.g. publicSlug for the public registration form). */
+  uploadFields?: Record<string, string>;
+  /** Hide the "Use an image URL" fallback (public forms must upload a real file). */
+  allowUrl?: boolean;
 }
 
 export function ImageUpload({
@@ -21,6 +25,8 @@ export function ImageUpload({
   placeholder = 'Upload image file or paste URL',
   helpText,
   theme = 'dark',
+  uploadFields,
+  allowUrl = true,
 }: ImageUploadProps) {
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -48,6 +54,9 @@ export function ImageUpload({
       const formData = new FormData();
       formData.append('file', file);
       formData.append('folder', folder);
+      if (uploadFields) {
+        for (const [k, v] of Object.entries(uploadFields)) formData.append(k, v);
+      }
 
       const res = await fetch('/api/imagekit/upload', {
         method: 'POST',
@@ -165,6 +174,7 @@ export function ImageUpload({
 
           <div className="flex items-start justify-between gap-3 mt-1.5">
             <span className={`text-[12px] ${ui.muted}`}>{helpText}</span>
+            {allowUrl && (
             <button
               type="button"
               onClick={() => setShowUrlInput(!showUrlInput)}
@@ -172,6 +182,7 @@ export function ImageUpload({
             >
               {showUrlInput ? 'Upload a file instead' : 'Use an image URL'}
             </button>
+            )}
           </div>
         </div>
       )}

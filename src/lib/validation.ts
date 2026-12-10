@@ -87,6 +87,7 @@ export const publicSubmissionSchema = z.object({
   responses: z.record(z.string(), z.any()),
   email: z.string().email('Valid email is required'),
   photoUrl: z.string().url().optional().nullable().or(z.literal('')),
+  paymentScreenshotUrl: z.string().url().optional().nullable().or(z.literal('')),
   phone: z.string().optional().nullable().or(z.literal('')),
   participantTypeId: z.string().optional().nullable().or(z.literal('')),
   groupId: z.string().optional().nullable().or(z.literal('')),
