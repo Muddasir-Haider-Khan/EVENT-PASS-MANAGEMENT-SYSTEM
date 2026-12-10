@@ -41,8 +41,11 @@ export async function POST(
     const { responses, email, photoUrl, phone, participantTypeId, paymentScreenshotUrl } = parsed.data;
     const normalizedEmail = email.trim().toLowerCase();
 
-    // Face photo, WhatsApp number and full name are mandatory on every category form
-    if (!photoUrl) {
+    // WhatsApp number and full name are mandatory on every form; the face photo
+    // unless the event manager switched it off for the selected category
+    const selectedType = event.participantTypes?.find((t) => t.id === participantTypeId);
+    const photoRequired = selectedType ? selectedType.requirePhoto : true;
+    if (photoRequired && !photoUrl) {
       return NextResponse.json({ error: 'Participant face photo is required' }, { status: 400 });
     }
     if (!phone || !phone.trim()) {
@@ -146,7 +149,7 @@ export async function POST(
         eventId: event.id,
         responses: finalResponses as object,
         email: normalizedEmail,
-        photoUrl: photoUrl || null,
+        photoUrl: photoRequired ? photoUrl || null : null,
         paymentScreenshotUrl: paymentScreenshotUrl || null,
         phone: phone || null,
         participantTypeId: participantTypeId || null,

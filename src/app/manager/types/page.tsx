@@ -21,6 +21,8 @@ import {
   X,
   FileText,
   Clock,
+  Camera,
+  CameraOff,
   } from 'lucide-react';
 
 interface FormFieldItem {
@@ -41,6 +43,7 @@ interface ParticipantType {
   isGroup?: boolean;
   groupSize?: number;
   validDays?: number;
+  requirePhoto?: boolean;
   formFields?: FormFieldItem[];
   _count?: {
     submissions: number;
@@ -75,6 +78,8 @@ export default function ManagerTypesPage() {
   const [isGroup, setIsGroup] = useState(false);
   const [groupSize, setGroupSize] = useState<number>(4);
   const [validDays, setValidDays] = useState<number>(1);
+  const [requirePhoto, setRequirePhoto] = useState(true);
+  const [togglingPhoto, setTogglingPhoto] = useState<string | null>(null);
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   // View Mode: 'list' | 'builder' | 'members'
@@ -121,7 +126,7 @@ export default function ManagerTypesPage() {
       const res = await fetch('/api/manager/participant-types', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, description, isGroup, groupSize, validDays }),
+        body: JSON.stringify({ name, description, isGroup, groupSize, validDays, requirePhoto }),
       });
       const data = await res.json();
       if (res.ok) {
@@ -131,6 +136,7 @@ export default function ManagerTypesPage() {
         setIsGroup(false);
         setGroupSize(4);
         setValidDays(1);
+        setRequirePhoto(true);
         loadTypes();
       } else {
         setMessage({ type: 'error', text: data.error || 'Failed to create category' });
@@ -153,6 +159,35 @@ export default function ManagerTypesPage() {
       }
     } catch {
       // Handled silently
+    }
+  }
+
+  async function handleTogglePhoto(type: ParticipantType) {
+    const next = type.requirePhoto === false;
+    setTogglingPhoto(type.id);
+    setMessage(null);
+    try {
+      const res = await fetch('/api/manager/participant-types', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: type.id, requirePhoto: next }),
+      });
+      if (res.ok) {
+        setTypes((prev) => prev.map((t) => (t.id === type.id ? { ...t, requirePhoto: next } : t)));
+        setMessage({
+          type: 'success',
+          text: next
+            ? `Face photo is now required for "${type.name}".`
+            : `Face photo upload is now hidden for "${type.name}".`,
+        });
+      } else {
+        const data = await res.json().catch(() => ({}));
+        setMessage({ type: 'error', text: data.error || 'Failed to update category' });
+      }
+    } catch {
+      setMessage({ type: 'error', text: 'Network request error' });
+    } finally {
+      setTogglingPhoto(null);
     }
   }
 
@@ -462,6 +497,18 @@ export default function ManagerTypesPage() {
                   </div>
                 </div>
 
+                <label className="flex items-center gap-3 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={requirePhoto}
+                    onChange={(e) => setRequirePhoto(e.target.checked)}
+                    className="w-4 h-4 accent-positive-600 cursor-pointer"
+                  />
+                  <span className="text-xs font-medium text-ink-200">
+                    Require participant face photo
+                  </span>
+                </label>
+
                 {isGroup && (
                   <div className="flex items-center gap-2 bg-accent-950/30 border border-accent-500/30 px-3 py-1.5 rounded-xl animate-fadeIn">
                     <Users className="w-3.5 h-3.5 text-muted" />
@@ -518,6 +565,39 @@ export default function ManagerTypesPage() {
                         <span className="chip">
                           {type._count?.formFields || type.formFields?.length || 0} form fields
                         </span>
+                      </div>
+
+                      <div className="flex items-center justify-between gap-3 mt-3 rounded-tile bg-well px-3 py-2.5">
+                        <span className="flex items-center gap-2 text-[13px]">
+                          {type.requirePhoto === false ? (
+                            <CameraOff className="w-4 h-4 text-muted" />
+                          ) : (
+                            <Camera className="w-4 h-4 text-positive-400" />
+                          )}
+                          <span>
+                            Face photo{' '}
+                            <span className="text-muted">
+                              {type.requirePhoto === false ? '· hidden on form' : '· required'}
+                            </span>
+                          </span>
+                        </span>
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={type.requirePhoto !== false}
+                          aria-label={`Require face photo for ${type.name}`}
+                          disabled={togglingPhoto === type.id}
+                          onClick={() => handleTogglePhoto(type)}
+                          className={`relative w-10 h-6 rounded-full transition-colors flex-none disabled:opacity-50 ${
+                            type.requirePhoto === false ? 'bg-ink-600' : 'bg-positive-600'
+                          }`}
+                        >
+                          <span
+                            className={`absolute top-1 left-1 w-4 h-4 rounded-full bg-white shadow transition-transform ${
+                              type.requirePhoto === false ? '' : 'translate-x-4'
+                            }`}
+                          />
+                        </button>
                       </div>
 
                       <dl className="grid grid-cols-2 gap-3 mt-4 pt-4 border-t border-line">

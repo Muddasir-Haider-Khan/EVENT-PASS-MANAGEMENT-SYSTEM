@@ -39,6 +39,7 @@ interface ParticipantType {
   price?: number | null;
   isGroup?: boolean;
   groupSize?: number;
+  requirePhoto?: boolean;
   formFields?: Field[];
 }
 
@@ -142,6 +143,8 @@ export default function PublicEventPage() {
   const activeFields = selectedCategory
     ? (selectedCategory.formFields || [])
     : (fields || []);
+  // Event manager can switch the face photo off per category; default is required
+  const photoRequired = selectedCategory ? selectedCategory.requirePhoto !== false : true;
 
   // Initialize group members whenever a group category is selected
   useEffect(() => {
@@ -193,8 +196,10 @@ export default function PublicEventPage() {
       // Check group members completeness: name, email, WhatsApp and face photo are mandatory
       for (let i = 0; i < groupMembers.length; i++) {
         const m = groupMembers[i];
-        if (!m.name || !m.email || !m.phone || !m.photoUrl) {
-          setError(`Delegation Member #${i + 1} is missing Name, Email, WhatsApp number or Face Photo.`);
+        if (!m.name || !m.email || !m.phone || (photoRequired && !m.photoUrl)) {
+          setError(
+            `Delegation Member #${i + 1} is missing Name, Email, WhatsApp number${photoRequired ? ' or Face Photo' : ''}.`
+          );
           setSubmitting(false);
           return;
         }
@@ -207,11 +212,15 @@ export default function PublicEventPage() {
       submitPhotoUrl = leader.photoUrl;
 
       updatedResponses.groupName = groupName;
-      updatedResponses.groupMembers = groupMembers;
+      updatedResponses.groupMembers = photoRequired
+        ? groupMembers
+        : groupMembers.map((m) => ({ ...m, photoUrl: '' }));
     }
 
-    if (!submitFullName || !submitEmail || !submitPhone || !submitPhotoUrl) {
-      setError('Full name, email, WhatsApp number and face photo are required.');
+    if (!photoRequired) submitPhotoUrl = '';
+
+    if (!submitFullName || !submitEmail || !submitPhone || (photoRequired && !submitPhotoUrl)) {
+      setError(`Full name, email, WhatsApp number${photoRequired ? ' and face photo' : ''} are required.`);
       setSubmitting(false);
       return;
     }
@@ -698,6 +707,7 @@ export default function PublicEventPage() {
                             />
                           </div>
 
+                          {photoRequired && (
                           <ImageUpload
                             label={`Member #${activeMemberTab + 1} Security Photo *`}
                             value={groupMembers[activeMemberTab].photoUrl}
@@ -708,6 +718,7 @@ export default function PublicEventPage() {
                             uploadFields={{ publicSlug: slug, kind: 'photo' }}
                             allowUrl={false}
                           />
+                          )}
                         </div>
                       )}
 
@@ -785,6 +796,7 @@ export default function PublicEventPage() {
                         />
                       </div>
 
+                      {photoRequired && (
                       <ImageUpload
                         label="Participant Face Photo *"
                         value={photoUrl}
@@ -795,6 +807,7 @@ export default function PublicEventPage() {
                         uploadFields={{ publicSlug: slug, kind: 'photo' }}
                         allowUrl={false}
                       />
+                      )}
 
                       <div className="flex gap-3 pt-2">
                         {participantTypes.length > 0 && (
@@ -809,7 +822,7 @@ export default function PublicEventPage() {
                         )}
                         <button
                           type="button"
-                          disabled={!email || !fullName || !phone || !photoUrl}
+                          disabled={!email || !fullName || !phone || (photoRequired && !photoUrl)}
                           className={`${participantTypes.length > 0 ? 'w-1/2' : 'w-full'} py-4 rounded-xl bg-ink-900 hover:bg-ink-800 disabled:opacity-50 text-ink-50 font-bold text-sm shadow-xl transition-all flex items-center justify-center gap-2 cursor-pointer`}
                           onClick={() => {
                             setError('');
